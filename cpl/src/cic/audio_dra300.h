@@ -8,9 +8,9 @@
  *     pull, the default, sends 7 of them per 32 KB buffer), paced by the DSP's buffer returns and
  *     never faster than the CIC's clock + 312 ppm (100 ms or two buffers of credit), so a DSP that
  *     would take data as fast as it comes cannot run away;
- *   - drift: the FIFO level (smoothed at the phone's packets) is held at the target by dropping or
- *     inserting single frames (each as the mean of two neighbours), at most one per pack; a backlog
- *     after a gap or a closed session is cut back at once;
+ *   - drift: the FIFO level (smoothed at the phone's packets) is held at the target by resampling the
+ *     media to the DSP's clock, at most 2000 ppm; a backlog after a gap or a closed session is cut
+ *     back at once;
  *   - underrun: silence is written, the decoder keeps running, and
  *     the media restarts when the FIFO holds the target again;
  *   - prompts are not mixed here: they play on FABNavi under connection 0x58 and the CIC mixes them
