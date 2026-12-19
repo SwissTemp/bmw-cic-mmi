@@ -15,9 +15,10 @@
 #         One-shot ones (CPL_ONCE: aecrec.on) are renamed <name>.used on the stick once installed.
 # The AirPlay/lockdown state in /mnt/hbdebug/cpl/state is never touched.
 
-# Switch files the stick sets. logs.on, name.txt, drive.txt and buttons.txt are only ever set from the stick, never
-# removed (drive.txt: 0 LHD, 1 RHD; buttons.txt: button remappings; without one on the stick the car keeps what it has).
-CPL_SET_ONLY="logs.on name.txt drive.txt buttons.txt"
+# Switch files the stick sets. logs.on, name.txt, drive.txt, buttons.txt and tank.txt are only ever set from the stick,
+# never removed (drive.txt: 0 LHD, 1 RHD; buttons.txt: button remappings; tank.txt: the tank's size in litres, 0 to
+# learn it; without one on the stick the car keeps what it has).
+CPL_SET_ONLY="logs.on name.txt drive.txt buttons.txt tank.txt"
 # aecrec.all: every call recorded (both voices) while the stick carries it; put on a stick by hand, never by the build.
 # popups.on: the CIC's popups over a full-screen CarPlay (README, "CIC messages over CarPlay").
 CPL_SWITCHES="dra300.push dra300_ms.txt dra300_packs.txt dbglvl.txt delack.on ackevery.txt txsync.on txbatch.on dspflags.txt early.on dump.on procs.on nosvs.on aecrec.all popups.on"

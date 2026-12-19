@@ -128,7 +128,8 @@
  * when it arms, a crash happened during an automatic start and auto-open stays
  * off until the Auto-open button is pressed. */
 #define CPL_AUTO_OFF CPL_DIR "/autostart.off"
-#define CPL_TANK_TXT CPL_DIR "/tank.txt" /* the fullest the tank has been, for the status page (net/cp_carstatus.c) */
+#define CPL_TANK_TXT CPL_DIR "/tank.txt" /* the tank's size in litres, from the stick, for the status page (net/cp_carstatus.c); none or 0: learned */
+#define CPL_TANK_SEEN_TXT CPL_DIR "/tank_seen.txt" /* what it has learned: the fullest the tank has been */
 #define CPL_DARK_TXT CPL_DIR "/dark.txt" /* the choice made on the "Dark mode" page (dark_mode.h); none: never */
 #define CPL_AUTO_MARK CPL_DIR "/autostart.run"
 #define CPL_AUTO_DELAY_S                                                       \

@@ -9,6 +9,7 @@
 
 #ifndef TANK_TXT
 #define TANK_TXT CPL_TANK_TXT
+#define TANK_SEEN_TXT CPL_TANK_SEEN_TXT
 #endif
 #define REFUEL 10                    /* litres: this much more than last time is a visit to the pump */
 
@@ -110,20 +111,33 @@ static void number(char *t, size_t cap, int v, const char *thousands)
         snprintf(t, cap, "%d%s%03d%s%03d", v / 1000000, thousands, v / 1000 % 1000, thousands, v % 1000);
 }
 
-/* The fuel level in percent, or -1. The car does not tell the size of its tank, so full is the most that has been in it.
- * That says nothing before the first visit to the pump, so there is no percentage until then. Kept in TANK_TXT: the
- * most, the level last time, and whether it has been refuelled. Only on the page's own thread (it reads and writes a
- * file), and written only when something changed. */
+/* The tank's size in litres as set on the stick (TANK_TXT), or 0. */
+static int tank_size(void)
+{
+    int n = 0;
+    FILE *f = fopen(TANK_TXT, "r");
+    if (!f)
+        return 0;
+    if (fscanf(f, "%d", &n) != 1 || n < 1 || n > 200)
+        n = 0;
+    fclose(f);
+    return n;
+}
+
+/* The fuel level in percent, or -1. The size set on the stick always wins. Without one full is the most that has been in
+ * the tank, as the car does not tell its size. That says nothing before the first visit to the pump, so there is no
+ * percentage until then. Kept in TANK_SEEN_TXT: the most, the level last time, and whether it has been refuelled. Only
+ * on the page's own thread (files), and written only when something changed. */
 static int fuel_percent(int fuel, int most)
 {
     static int full, last, refuelled, loaded;
     FILE *f;
-    int ok, was_full = full, was_last = last, was_refuelled = refuelled;
+    int size, ok, was_full = full, was_last = last, was_refuelled = refuelled;
     if (fuel <= 0)
         return -1;
     if (!loaded) {
         loaded = 1;
-        f = fopen(TANK_TXT, "r");
+        f = fopen(TANK_SEEN_TXT, "r");
         if (f) {
             if (fscanf(f, "%d %d %d", &full, &last, &refuelled) != 3 || full < 1 || full > 200 || last < 1 || last > full)
                 full = last = refuelled = 0;
@@ -139,16 +153,19 @@ static int fuel_percent(int fuel, int most)
         full = most;
     last = fuel;
     if (full != was_full || last != was_last || refuelled != was_refuelled) {
-        f = fopen(TANK_TXT ".new", "w");
+        f = fopen(TANK_SEEN_TXT ".new", "w");
         if (f) {
             ok = fprintf(f, "%d %d %d\n", full, last, refuelled) > 0;
             ok = fflush(f) == 0 && ok;
             ok = fsync(fileno(f)) == 0 && ok;
             ok = fclose(f) == 0 && ok;
             if (ok)
-                rename(TANK_TXT ".new", TANK_TXT);
+                rename(TANK_SEEN_TXT ".new", TANK_SEEN_TXT);
         }
     }
+    size = tank_size();
+    if (size)
+        return fuel < size ? fuel * 100 / size : 100;
     return refuelled ? fuel * 100 / full : -1;
 }
 
