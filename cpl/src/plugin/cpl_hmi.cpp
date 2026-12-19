@@ -305,6 +305,8 @@ static fn_str g_cp_status = 0, g_cp_result = 0;
 static fn_input g_cp_input = 0;
 static fn_location g_cp_location = 0;
 static fn_int1 g_cp_route = 0;
+typedef void (*fn_car)(int, int);
+static fn_car g_cp_car = 0;            /* cicplay_car (optional export): values for the status page */
 /* USB watch for auto-open; optional (auto-open is off without them). */
 static fn_int g_cp_watch_start = 0, g_cp_arrivals = 0, g_cp_present = 0;
 static fn_int g_cp_usb_hung = 0;         /* optional: no reconnect after a USB hang without it */
@@ -367,6 +369,7 @@ static int load_lib(void* app) {
                 g_cp_result = (fn_str)dlsym(h, "cicplay_result");
                 g_cp_input = (fn_input)dlsym(h, "cicplay_input");
                 g_cp_location = (fn_location)dlsym(h, "cicplay_location");
+                g_cp_car = (fn_car)dlsym(h, "cicplay_car");
                 g_cp_route = (fn_int1)dlsym(h, "cicplay_video_route");
                 g_cp_watch_start = (fn_int)dlsym(h, "cicplay_watch_start");
                 g_cp_watch_stop = (fn_void)dlsym(h, "cicplay_watch_stop");
@@ -609,6 +612,7 @@ static const IbaProfile* iba_profile_select() {
 static int auto_busy_control();
 static void auto_tick(void*);
 static void dark_tick(long);
+static void car_tick(long);
 static int auto_is_shutdown();
 static void auto_fail_control(const char*);
 static const char* volatile g_iba_msg = "";
@@ -2230,6 +2234,7 @@ static void auto_tick(void* app) {
         prompt_tick(app, now);
         bg_tick(app, b, now);
         dark_tick(now);
+        car_tick(now);
     }
     {   /* player ended: tell the poll thread */
         static int s_prev = AUTO_IDLE;
@@ -3317,6 +3322,81 @@ static void hmi_on_dark(void*, int mode) {
     g_dark_mode = mode;
     if (changed && g_dark_told) dark_decide();
     dark_line();
+}
+
+/* ---- the car for the status page (net/cp_carstatus.h): fuel, trunk, convertible top ---- */
+/* Only read, every 2 s on the HMI thread, and only in the build whose code was read (fingerprints, vtables); range,
+ * mileage, location and language come by BMW's request models (CPPlugin.cpp) in every build. HmiMain follows the fuel
+ * signal itself while vehicle.tankrange is asked for; to be told of the top and the trunk is asked for here, once.
+ * The fuel level is in litres (HmiMain's own sensors.fuel.tanklevel). */
+static const DarkCode kCarCode1123L[] = {
+    {0x08cc72e8UL, 0x3a, 0x983eb645u},    /* the vehicle proxy, 0 if there is none */
+    {0x08be0bd8UL, 0x3a, 0xf3ddadc0u},    /* the instrument cluster's */
+    {0x08d1ae64UL, 0x12, 0xbfdf614bu},    /* a value is there */
+    {0x08d1b1e8UL, 0x128, 0xed471da6u},   /* ask to be told of changes (vtable entry 15) */
+    {0x0890cc60UL, 0x3a, 0x66495af3u},    /* the car's coding */
+    {0x08914f6cUL, 0x1e, 0x8edd023bu},    /*                  is this set? */
+};
+enum { CAR_COD_CONVERTIBLE = 0x717, CAR_READ_MS = 2000 };
+struct CarSignal { int cluster, at, value_at, bytes; const char *vtable, *name; unsigned long vptr; int raw; char* told; };
+static CarSignal g_car_s[3] = {
+    {1, 4320, 132, 1, "_ZTVN18CPxyKombiInterface16CRangeTankStatusE", "car: fuel level", 0, -1, 0},
+    {0, 16092, 140, 4, "_ZTVN11CPxyVehicle23CVehicleDoorSwitchStateE", "car: trunk", 0, -1, 0},
+    {0, 8764, 124, 4, "_ZTVN11CPxyVehicle31CPositionFoldingtopCabrioStatusE", "car: convertible top", 0, -1, 0}};
+static unsigned long g_car_vptr[2] = {0, 0};
+static int g_car_ok = 0, g_car_top = -1;
+static long g_car_read = 0;
+static void car_take(int k, int raw) {
+    if (raw == g_car_s[k].raw) return;
+    g_car_s[k].raw = raw; clog_val(g_car_s[k].name, raw);
+    if (k == 0) { if (raw > 0 && raw < 255) g_cp_car(CP_CAR_FUEL, raw); return; }
+    /* What is known of the numbers: the top is fully open with 2 (HmiMain's air conditioning goes by it). The rest,
+     * and all of the trunk's, has yet to be read in a car: not known until then. */
+    if (k == 2) g_cp_car(CP_CAR_TOP, raw == 2 ? CP_CAR_OPEN : -1);
+}
+static void car_tick(long now) {
+    if (!g_car_ok || (g_car_read && now - g_car_read < CAR_READ_MS)) return;
+    g_car_read = now ? now : 1;
+    if (g_car_top < 0) {
+        void* cod = ((void* (*)())kCarCode1123L[4].at)();
+        if (cod) {
+            g_car_top = (((int (*)(void*, int))kCarCode1123L[5].at)(cod, CAR_COD_CONVERTIBLE) & 0xff) != 0;
+            g_cp_car(CP_CAR_HAS_TOP, g_car_top); clog_val("car: coded as a convertible", g_car_top);
+        }
+    }
+    char* p[2];
+    for (int i = 0; i < 2; ++i) {
+        p[i] = (char*)((void* (*)(int))kCarCode1123L[i].at)(0);
+        if (p[i] && (*(unsigned long*)p[i] != g_car_vptr[i] || *(int*)(p[i] + 88) != 2 || !*(void**)(p[i] + 52))) p[i] = 0;
+    }
+    for (int k = 0; k < 3; ++k) {
+        CarSignal& s = g_car_s[k];
+        char* q = p[s.cluster]; char* sig = q ? q + s.at : 0;
+        if (!sig || *(unsigned long*)sig != s.vptr || *(char**)(sig + 20) != q) { s.told = 0; continue; }
+        if (!s.cluster && s.told != sig) { s.told = sig; ((int (*)(void*))kCarCode1123L[3].at)(sig); }
+        if (((int (*)(void*))kCarCode1123L[2].at)(sig))
+            car_take(k, s.bytes == 1 ? (int)*(unsigned char*)(sig + s.value_at) : *(int*)(sig + s.value_at));
+    }
+}
+static void car_install(void* self) {
+    g_car_ok = 0; g_car_read = 0; g_car_top = -1;
+    for (int k = 0; k < 3; ++k) { g_car_s[k].raw = -1; g_car_s[k].told = 0; }
+    if (g_cp_car) g_cp_car(CP_CAR_LANG, g_lang);            /* it may have come before libcicplay was bound */
+    if (!self || !g_cp_car || !g_iba_profile || !str_eq(g_iba_profile->name, "9283417A (E9x)")) {
+        clog("car: fuel, trunk and top not read in this HmiMain"); return;
+    }
+    unsigned long* vt[2] = {(unsigned long*)dlsym(self, "_ZTV11CPxyVehicle"), (unsigned long*)dlsym(self, "_ZTV18CPxyKombiInterface")};
+    int ok = vt[0] && vt[1];
+    for (int k = 0; ok && k < 3; ++k) {
+        unsigned long* st = (unsigned long*)dlsym(self, g_car_s[k].vtable);
+        ok = st && st[15] == kCarCode1123L[3].at;
+        if (ok) g_car_s[k].vptr = (unsigned long)(st + 2);
+    }
+    for (unsigned i = 0; ok && i < IBA_N(kCarCode1123L); ++i)
+        ok = dark_fnv((const unsigned char*)kCarCode1123L[i].at, kCarCode1123L[i].bytes) == kCarCode1123L[i].fnv;
+    if (ok) { g_car_vptr[0] = (unsigned long)(vt[0] + 2); g_car_vptr[1] = (unsigned long)(vt[1] + 2); }
+    g_car_ok = ok;
+    clog_val("car: fuel, trunk and top are read", ok);
 }
 
 /* ---- steering-wheel single-button hooks (CPTTButton1 + CTelephoneButton) ----
@@ -4453,6 +4533,7 @@ static void keys_install() {
     }
     roller_install(self);
     dark_install(self);
+    car_install(self);
     tuiv_install(self);
     gps_install(self);
 }
@@ -4712,6 +4793,7 @@ extern "C" void cicplay_hmi_lang(int cic_lang) {
     int lang = cpl_lang_from_cic(cic_lang);
     if (lang == g_lang) return;
     g_lang = lang;
+    if (g_cp_car) g_cp_car(CP_CAR_LANG, lang);
     clog_val("texts: page language (0 en, 1 de, 2 fr, 3 it, 4 es, 5 nl, 6 pt, 7 pl)", lang);
     void* app = g_app;
     if (!app || !g_ui_mtx_ready) return;

@@ -406,4 +406,17 @@ struct cpl_location {
   unsigned char minute;
   unsigned char second;
 };
+
+/* The car's values for the status page, from the plugin through cicplay_car() (optional export). v < 0: not known. */
+enum cp_car_value {
+  CP_CAR_RANGE,   /* km */
+  CP_CAR_MILEAGE, /* km */
+  CP_CAR_FUEL,    /* litres */
+  CP_CAR_TRUNK,   /* enum cp_car_lid */
+  CP_CAR_TOP,     /* enum cp_car_lid */
+  CP_CAR_HAS_TOP, /* 1 coded as a convertible, 0 not */
+  CP_CAR_LANG,    /* CPL_LANG_* (cpl_i18n.h) */
+  CP_CAR_VALUES
+};
+enum cp_car_lid { CP_CAR_CLOSED, CP_CAR_OPEN };
 #endif

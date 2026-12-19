@@ -93,6 +93,12 @@ T2UB Nano. Other RTL8821CU Wi-Fi + Bluetooth dongles should work but are unteste
 While wireless CarPlay runs, the logs can be fetched without the stick: open `http://192.168.50.1/logs` in the phone's
 browser. They contain the CarPlay Wi-Fi password and the phone's identifiers.
 
+`http://192.168.50.1/` shows the car's last known values in the CIC's language: range, mileage, location, fuel, and
+whether the trunk or the convertible top is open. It is one small page without scripts, so a phone shortcut can fetch
+it while CarPlay runs and keep it. Range, mileage and location come from BMW's own data models; fuel, trunk and top are
+only read in HmiMain 9283417A (E9x). A value the car has not told, or whose meaning is not known yet (trunk, and the top
+in any position but fully open), is shown as a dash.
+
 ## Button remapping (`CPLSET/buttons.txt`)
 
 See [`CPLSET/buttons.txt`](stick/CPLSET/buttons.txt) on the USB stick. Defaults:

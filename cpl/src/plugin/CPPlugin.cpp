@@ -122,7 +122,7 @@ enum {
     CP_EVENT_VISIBLE = 11, CP_PARAM_VISIBLE = 23,
     TUI_EVENT_VIDEOCHANNEL = 6,
     EVENT_OPEN_CP = 402, EVENT_MAIN = 406,
-    DATA_LOCATION = 430, DATA_LANGUAGE = 431
+    DATA_LOCATION = 430, DATA_LANGUAGE = 431, DATA_MILEAGE = 432, DATA_RANGE = 433
 };
 
 #ifdef CPL_HMI_HOST_TEST
@@ -302,10 +302,17 @@ static int sh_parcel_text(const bmw::Parcel& parcel, char* text, unsigned cap) {
 }
 
 static void sh_language_request(void* app);
+typedef void (*CarFn)(int, int);
+static CarFn sh_car = 0;                /* libcicplay's cicplay_car (optional export): values for the status page */
+static int sh_car_models = 0;           /* 1 handlers added */
 /* From libcicplay's Connect (HMI thread), also the one auto-open makes, where no page has been opened yet. */
 static void sh_location_activate(void* app) {
     sh_language_request(app);
     if (g_vd.ok && app) g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_LOCATION, true);
+    if (sh_car && sh_car_models && app) {
+        g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_MILEAGE, true);
+        g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_RANGE, true);
+    }
 }
 
 /* ---------------- libcicplay HMI runtime binding ---------------- */
@@ -372,6 +379,7 @@ static int load_hmi(void* app) {
                 if (ops && ops->version == CPL_HMI_API_VERSION) {
                     sh_hmi_lang = (HmiLangFn)dlsym(h, "cicplay_hmi_lang");
                     sh_hmi_status = (HmiStatusFn)dlsym(h, "cicplay_hmi_status");
+                    sh_car = (CarFn)dlsym(h, "cicplay_car");
                     sh_hmi = ops; ok = 1;   /* last: onLanguage uses the two as soon as it is set */
                 }
                 else { sh_clog("install: libcicplay's cicplay_hmi_bind missing or another API version"); sh_status(app, CPL_MSG_LIB_INCOMPATIBLE); }
@@ -703,6 +711,18 @@ static bool onLocation(void*, const bmw::Parcel& parcel) {
     return true;
 }
 
+/* Both are one unsigned number; HmiMain hands on what the car sends, always in km. */
+static bool car_number(const bmw::Parcel& parcel, int what, const char* name, int* last) {
+    unsigned v = 0;
+    if (!sh_read_u32(&parcel, &v) || (int)v == *last) return true;
+    *last = (int)v;
+    if (what != CP_CAR_MILEAGE) sh_clog_val(name, (int)v);
+    if (sh_car) sh_car(what, (int)v);
+    return true;
+}
+static bool onMileage(void*, const bmw::Parcel& parcel) { static int last = -1; return car_number(parcel, CP_CAR_MILEAGE, "", &last); }
+static bool onRange(void*, const bmw::Parcel& parcel) { static int last = -1; return car_number(parcel, CP_CAR_RANGE, "vehicle.tankrange", &last); }
+
 static void key_handlers(bmw::PluginApp* app) {
     typedef void (*AddMap)(bmw::PluginApp*, unsigned, const KeyHandler&);
     typedef void (*AddMapSub)(bmw::PluginApp*, unsigned, unsigned, const KeyHandler&);
@@ -758,6 +778,13 @@ static void location_init(bmw::PluginApp* app) {
         Handler h; h.object = app; h.stub = &onLanguage;
         addh(app, DATA_LANGUAGE, h);
         sh_lang_model = 1;
+    }
+    if (addh && g_vd.activate && sh_read_u32) {
+        Handler h; h.object = app; h.stub = &onMileage;
+        addh(app, DATA_MILEAGE, h);
+        h.stub = &onRange;
+        addh(app, DATA_RANGE, h);
+        sh_car_models = 1;
     }
     sh_clog_val("GPS, mmi.language, UTF-16", g_vd.ok * 100 + sh_lang_model * 10 + sh_wide_ok);
 }

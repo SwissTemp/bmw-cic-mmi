@@ -17,13 +17,14 @@
 
 #include "airplay/ap_net.h"
 #include "cic/cpl_paths.h"
+#include "cp_carstatus.h"
 #include "cp_log.h"
 
 #define TAG "logpage"
 
 #define PORT 80
 #define PRIO 8                 /* below HmiMain's executor (9) and everything that carries sound or picture */
-#define BUF 4096
+#define BUF CP_CARSTATUS_MAX   /* the status page is put together in it */
 #define NAME_MAX_LEN 60
 #define SLOG_WAIT_MS 6000      /* sloginfo is slow on a busy CIC; what it wrote until then is sent */
 #ifndef LOGPAGE_DIR            /* the host test has its own */
@@ -150,6 +151,11 @@ static void serve(struct cp_logpage *p)
         each_file(p, CLEAR);
         LOGI(TAG, "logs cleared from the phone");
         put_text(p, "HTTP/1.1 303 See Other\r\nLocation: /logs\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    } else if (!post && strcmp(path, "/") == 0) {
+        time_t now = time(NULL);     /* as the CIC's clock has it */
+        struct tm tm;
+        ok_head(p, NULL);
+        put(p, p->b, cp_carstatus_page(p->b, BUF, localtime_r(&now, &tm)));
     } else if (!post && strcmp(path, "/logs") == 0) {
         ok_head(p, NULL);
         put_text(p, "<!doctype html><meta name=viewport content=\"width=device-width\"><title>CIC logs</title>"
@@ -212,7 +218,7 @@ struct cp_logpage *cp_logpage_start(void)
         free(p);
         return NULL;
     }
-    LOGI(TAG, "logs at http://192.168.50.1/logs while the phone is on our Wi-Fi");
+    LOGI(TAG, "car status at http://192.168.50.1/, logs at /logs, while the phone is on our Wi-Fi");
     return p;
 }
 

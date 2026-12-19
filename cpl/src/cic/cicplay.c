@@ -67,6 +67,7 @@
 #include "cpl_name.h"
 #include "cpl_oem_icon.h"
 #include "iap2/iap2.h"
+#include "net/cp_carstatus.h"
 #include "net/cp_net.h"
 #include "audio.h"
 #include "audio_dra300.h"
@@ -2274,6 +2275,7 @@ int cicplay_location(const struct cpl_location *loc)
     int rc = -1;
     if (!loc)
         return -1;
+    cp_carstatus_location(loc->lat, loc->lon);
     pthread_mutex_lock(&g_inq_lock);
     if (g_inq_run && g_inq_head - g_inq_tail < INPUT_QUEUE) {
         struct input_event *e = &g_inq[g_inq_head % INPUT_QUEUE];
@@ -2287,6 +2289,9 @@ int cicplay_location(const struct cpl_location *loc)
     pthread_mutex_unlock(&g_inq_lock);
     return rc;
 }
+
+/* Plugin thread (HMI): a value for the status page (enum cp_car_value). */
+void cicplay_car(int what, int v) { cp_carstatus_set((enum cp_car_value)what, v); }
 
 /* ---------------- USB watch, for auto-open (CPPlugin) ---------------- */
 static volatile unsigned g_arrivals = 0;
