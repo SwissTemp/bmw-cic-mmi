@@ -357,6 +357,11 @@ cpl_info() {
     echo "CICINFO_WRITTEN"
 }
 
-cpl_install || echo "CPL_INSTALL_STOPPED (what was installed before the error stays; CarPlay may not work)"
+cpl_install || {
+    echo "CPL_INSTALL_STOPPED (what was installed before the error stays; CarPlay may not work)"
+    # The progress screen keeps the error: copie_scr.sh would go on to "INSTALLED" or "UP TO DATE".
+    prog "ERR STOPPED - SEE CPLINSTALL.TXT"
+    prog() { :; }
+}
 cpl_info
 flush
