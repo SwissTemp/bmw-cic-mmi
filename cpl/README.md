@@ -115,6 +115,13 @@ CarPlay session is on screen:
 
 Known: the picture may flicker once just after it appears. Off, none of this runs and nothing of HmiMain is hooked.
 
+## Charging current (`CPLSET/charge.txt`)
+
+The iAP2 accessory advertises how much current it can supply. Put a number in `CPLSET/charge.txt` on the USB stick
+to set it (`0..65535` mA, default `500`). `0` restores the old behavior, where the iPhone stops charging when
+CarPlay starts. `500` mA is the standard USB 2.0 data-port maximum and matches the CIC glovebox port; the car's
+hardware still limits the actual draw. Lower it to `300` or `0` if the link is unstable. Reinstall after changing it.
+
 ## Languages
 
 The CarPlay page follows the language set on the CIC: the button labels, the settings line under them and the status
