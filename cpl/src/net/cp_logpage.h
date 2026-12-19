@@ -1,6 +1,6 @@
 /*
- * The logs over the CarPlay Wi-Fi: http://192.168.50.1/ in the phone's browser, while wireless CarPlay runs. Lists
- * CPL_LOGDIR, sends one file or all of them with the system log as one text file, and empties them.
+ * The logs over the CarPlay Wi-Fi: http://192.168.50.1/logs in the phone's browser, while wireless CarPlay runs.
+ * Lists CPL_LOGDIR, sends one file or all of them with the system log as one text file, and empties them.
  *
  * Only the phone that joined our WPA2 network can open it. The logs hold that network's password and the phone's
  * identifiers, as on the stick; the page says so.

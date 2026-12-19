@@ -149,8 +149,8 @@ static void serve(struct cp_logpage *p)
     if (post && strcmp(path, "/clear") == 0) {
         each_file(p, CLEAR);
         LOGI(TAG, "logs cleared from the phone");
-        put_text(p, "HTTP/1.1 303 See Other\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    } else if (!post && strcmp(path, "/") == 0) {
+        put_text(p, "HTTP/1.1 303 See Other\r\nLocation: /logs\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    } else if (!post && strcmp(path, "/logs") == 0) {
         ok_head(p, NULL);
         put_text(p, "<!doctype html><meta name=viewport content=\"width=device-width\"><title>CIC logs</title>"
                     "<body style=\"font:18px sans-serif;margin:20px\"><h2>CIC logs</h2>"
@@ -212,7 +212,7 @@ struct cp_logpage *cp_logpage_start(void)
         free(p);
         return NULL;
     }
-    LOGI(TAG, "logs at http://192.168.50.1/ while the phone is on our Wi-Fi");
+    LOGI(TAG, "logs at http://192.168.50.1/logs while the phone is on our Wi-Fi");
     return p;
 }
 
