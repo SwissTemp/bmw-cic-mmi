@@ -130,6 +130,17 @@ to set it (`0..65535` mA, default `500`). `0` restores the old behavior, where t
 CarPlay starts. `500` mA is the standard USB 2.0 data-port maximum and matches the CIC glovebox port; the car's
 hardware still limits the actual draw. Lower it to `300` or `0` if the link is unstable. Reinstall after changing it.
 
+## Dark mode
+
+**Apple CarPlay > Dark mode** sets when CarPlay is dark. A choice applies at once; only in a session that began with "Never" it applies from the next Connect. It is kept in `/mnt/hbdebug/cpl/dark.txt`, which the installer never touches.
+
+- **Never** (default): CarPlay looks as it did without this setting.
+- **With lights on**: while the dipped beam is on, also in daylight when it rains.
+- **At night**: by the car's own day / night signal, which the CIC's map follows when its colours are automatic. A car that does not send it gets "With lights on".
+- **Always**.
+
+"With lights on" and "At night" need the car's signals, read in `B1107-501-1123B` (tested in a car) and `9283417A` (`B1107-501-1123L`, not yet tested in a car). The line under the choices shows what the car says now.
+
 ## Languages
 
 The CarPlay page follows the language set on the CIC: the button labels, the settings line under them and the status
