@@ -122,7 +122,7 @@ enum {
     CP_EVENT_VISIBLE = 11, CP_PARAM_VISIBLE = 23,
     TUI_EVENT_VIDEOCHANNEL = 6,
     EVENT_OPEN_CP = 402, EVENT_MAIN = 406,
-    DATA_LOCATION = 430, DATA_LANGUAGE = 431, DATA_MILEAGE = 432, DATA_RANGE = 433
+    DATA_LOCATION = 430, DATA_LANGUAGE = 431, DATA_MILEAGE = 432, DATA_RANGE = 433, DATA_UNITS = 434
 };
 
 #ifdef CPL_HMI_HOST_TEST
@@ -312,6 +312,7 @@ static void sh_location_activate(void* app) {
     if (sh_car && sh_car_models && app) {
         g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_MILEAGE, true);
         g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_RANGE, true);
+        g_vd.activate(static_cast<bmw::PluginApp*>(app), DATA_UNITS, true);
     }
 }
 
@@ -721,6 +722,22 @@ static bool car_number(const bmw::Parcel& parcel, int what, const char* name, in
     return true;
 }
 static bool onMileage(void*, const bmw::Parcel& parcel) { static int last = -1; return car_number(parcel, CP_CAR_MILEAGE, "", &last); }
+/* Text, seven numbers: date, time, fuel, air pressure, temperature, consumption, distance. */
+static bool onUnits(void*, const bmw::Parcel& parcel) {
+    char t[64]; int v[7], n = 0, any = 0;
+    if (!g_vd.ok || !sh_parcel_text(parcel, t, sizeof t)) return true;
+    v[0] = 0;
+    for (const char* p = t; ; ++p) {
+        if (*p >= '0' && *p <= '9' && v[n] < 1000) { v[n] = v[n] * 10 + (*p - '0'); any = 1; }
+        else if (any && (!*p || (*p == ',' && n < 6))) { ++n; any = 0; if (!*p) break; v[n] = 0; }
+        else return true;
+    }
+    if (n != 7) return true;
+    sh_clog_val("mmi.units: fuel (2 UK, 3 US gallons, else litres)", v[2]);
+    sh_clog_val("mmi.units: distance (2 miles, else km)", v[6]);
+    if (sh_car) { sh_car(CP_CAR_UNIT_FUEL, v[2]); sh_car(CP_CAR_UNIT_DISTANCE, v[6]); }
+    return true;
+}
 static bool onRange(void*, const bmw::Parcel& parcel) { static int last = -1; return car_number(parcel, CP_CAR_RANGE, "vehicle.tankrange", &last); }
 
 static void key_handlers(bmw::PluginApp* app) {
@@ -784,6 +801,8 @@ static void location_init(bmw::PluginApp* app) {
         addh(app, DATA_MILEAGE, h);
         h.stub = &onRange;
         addh(app, DATA_RANGE, h);
+        h.stub = &onUnits;
+        addh(app, DATA_UNITS, h);
         sh_car_models = 1;
     }
     sh_clog_val("GPS, mmi.language, UTF-16", g_vd.ok * 100 + sh_lang_model * 10 + sh_wide_ok);

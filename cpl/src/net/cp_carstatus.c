@@ -3,7 +3,14 @@
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#ifndef TANK_TXT
+#define TANK_TXT CPL_TANK_TXT
+#endif
+#define REFUEL 10                    /* litres: this much more than last time is a visit to the pump */
 
 /* Rows as CPL_LANG_* (cpl_i18n.h). */
 static const struct texts {
@@ -22,8 +29,8 @@ static const struct texts {
 #define LANGS ((int)(sizeof(kTexts) / sizeof(kTexts[0])))
 
 static const char kStyle[] =
-    ":root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#6a6a70;--line:#e1e1e6;--link:#0066cc;--warn:#b25000}\n"
-    "@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#a0a0a7;--line:#38383a;--link:#409cff;--warn:#ff9f0a}}\n"
+    ":root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#6a6a70;--line:#e1e1e6;--bar:#e5e5ea;--fill:#248a3d;--link:#0066cc;--warn:#b25000}\n"
+    "@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#a0a0a7;--line:#38383a;--bar:#3a3a3c;--fill:#30d158;--link:#409cff;--warn:#ff9f0a}}\n"
     "*{box-sizing:border-box;margin:0}\n"
     "body{font:17px/1.35 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px 32px;-webkit-text-size-adjust:100%}\n"
     "main{max-width:480px;margin:0 auto}\n"
@@ -32,6 +39,8 @@ static const char kStyle[] =
     ".card{background:var(--card);border-radius:20px;padding:16px;margin-top:16px}\n"
     ".big{font-size:44px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}\n"
     ".big small{font-size:20px;font-weight:500;color:var(--sub)}\n"
+    ".bar{height:10px;border-radius:5px;background:var(--bar);margin:14px 0 8px;overflow:hidden}\n"
+    ".bar i{display:block;height:100%;border-radius:5px;background:var(--fill)}\n"
     ".row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}\n"
     ".row:first-child{border-top:0;padding-top:0}\n"
     ".row:last-child{padding-bottom:0}\n"
@@ -41,18 +50,21 @@ static const char kStyle[] =
     "a.map{display:block;margin-top:16px;padding:15px;border-radius:20px;background:var(--card);color:var(--link);font-weight:600;text-align:center;text-decoration:none}\n";
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_value[CP_CAR_VALUES] = {-1, -1, -1, -1, -1, -1, 0};
+static int g_value[CP_CAR_VALUES] = {-1, -1, -1, -1, -1, -1, 0, 0, 0};
+static int g_fuel_most;              /* since the start, litres */
 static int g_lat, g_lon, g_located;
 
 void cp_carstatus_set(enum cp_car_value what, int v)
 {
-    static const int kMost[CP_CAR_VALUES] = {3000, 3000000, 200, CP_CAR_OPEN, CP_CAR_OPEN, 1, 7};
+    static const int kMost[CP_CAR_VALUES] = {3000, 3000000, 200, CP_CAR_OPEN, CP_CAR_OPEN, 1, 7, 255, 255};
     if (what < 0 || what >= CP_CAR_VALUES)
         return;
     if (v < 0 || v > kMost[what])
-        v = what == CP_CAR_LANG ? 0 : -1;
+        v = what >= CP_CAR_LANG ? 0 : -1;
     pthread_mutex_lock(&g_lock);
     g_value[what] = v;
+    if (what == CP_CAR_FUEL && v > g_fuel_most)
+        g_fuel_most = v;
     pthread_mutex_unlock(&g_lock);
 }
 
@@ -98,6 +110,66 @@ static void number(char *t, size_t cap, int v, const char *thousands)
         snprintf(t, cap, "%d%s%03d%s%03d", v / 1000000, thousands, v / 1000 % 1000, thousands, v % 1000);
 }
 
+/* The fuel level in percent, or -1. The car does not tell the size of its tank, so full is the most that has been in it.
+ * That says nothing before the first visit to the pump, so there is no percentage until then. Kept in TANK_TXT: the
+ * most, the level last time, and whether it has been refuelled. Only on the page's own thread (it reads and writes a
+ * file), and written only when something changed. */
+static int fuel_percent(int fuel, int most)
+{
+    static int full, last, refuelled, loaded;
+    FILE *f;
+    int ok, was_full = full, was_last = last, was_refuelled = refuelled;
+    if (fuel <= 0)
+        return -1;
+    if (!loaded) {
+        loaded = 1;
+        f = fopen(TANK_TXT, "r");
+        if (f) {
+            if (fscanf(f, "%d %d %d", &full, &last, &refuelled) != 3 || full < 1 || full > 200 || last < 1 || last > full)
+                full = last = refuelled = 0;
+            fclose(f);
+        }
+        was_full = full;
+        was_last = last;
+        was_refuelled = refuelled;
+    }
+    if (last && most >= last + REFUEL)
+        refuelled = 1;
+    if (most > full)
+        full = most;
+    last = fuel;
+    if (full != was_full || last != was_last || refuelled != was_refuelled) {
+        f = fopen(TANK_TXT ".new", "w");
+        if (f) {
+            ok = fprintf(f, "%d %d %d\n", full, last, refuelled) > 0;
+            ok = fflush(f) == 0 && ok;
+            ok = fsync(fileno(f)) == 0 && ok;
+            ok = fclose(f) == 0 && ok;
+            if (ok)
+                rename(TANK_TXT ".new", TANK_TXT);
+        }
+    }
+    return refuelled ? fuel * 100 / full : -1;
+}
+
+/* Litres, or gallons with one decimal. */
+static void volume(char *t, size_t cap, int litres, int unit, const char *thousands)
+{
+    int tenths;
+    if (litres < 0 || (unit != 2 && unit != 3)) {
+        number(t, cap, litres, thousands);
+        return;
+    }
+    tenths = (int)(litres * (unit == 2 ? 2.19969 : 2.64172) + 0.5);
+    snprintf(t, cap, "%d%s%d", tenths / 10, strcmp(thousands, ",") && strcmp(thousands, "\xe2\x80\x99") ? "," : ".", tenths % 10);
+}
+
+/* km in the car's unit. */
+static int distance(int km, int miles)
+{
+    return km < 0 || !miles ? km : (int)(km * 0.621371 + 0.5);
+}
+
 /* Four decimals (about 10 m), with a point in every language: it goes into the map link too. */
 static void degrees(char *t, size_t cap, int cic)
 {
@@ -110,7 +182,8 @@ size_t cp_carstatus_page(char *buf, size_t cap, const struct tm *now)
 {
     struct out o;
     const struct texts *t;
-    int v[CP_CAR_VALUES], lat, lon, located, top, lid;
+    int v[CP_CAR_VALUES], lat, lon, located, top, lid, most, percent, miles;
+    const char *far;
     char s[32], la[16], lo[16];
 
     pthread_mutex_lock(&g_lock);
@@ -118,7 +191,12 @@ size_t cp_carstatus_page(char *buf, size_t cap, const struct tm *now)
     lat = g_lat;
     lon = g_lon;
     located = g_located;
+    most = g_fuel_most;
+    g_fuel_most = v[CP_CAR_FUEL] > 0 ? v[CP_CAR_FUEL] : 0;
     pthread_mutex_unlock(&g_lock);
+    percent = fuel_percent(v[CP_CAR_FUEL], most);
+    miles = v[CP_CAR_UNIT_DISTANCE] == 2;
+    far = miles ? "mi" : "km";
 
     t = &kTexts[v[CP_CAR_LANG] < LANGS ? v[CP_CAR_LANG] : 0];
     /* A top: coded, or the car tells one's position. One of the two open: open. Closed only if all there is is known. */
@@ -142,15 +220,18 @@ size_t cp_carstatus_page(char *buf, size_t cap, const struct tm *now)
     if (now)
         strftime(s, sizeof(s), t->date, now);
     add(&o, "</style></head><body><main><h1>BMW Status</h1><p class=\"sub\">%s %s</p>\n", t->as_of, s);
-    number(s, sizeof(s), v[CP_CAR_RANGE], t->thousands);
-    add(&o, "<section class=\"card\"><p class=\"sub\">%s</p><p class=\"big\">%s <small>km</small></p>", t->range, s);
-    number(s, sizeof(s), v[CP_CAR_FUEL], t->thousands);
-    add(&o, "<p class=\"sub\">%s: %s l</p></section>\n", t->fuel, s);
+    number(s, sizeof(s), distance(v[CP_CAR_RANGE], miles), t->thousands);
+    add(&o, "<section class=\"card\"><p class=\"sub\">%s</p><p class=\"big\">%s <small>%s</small></p>", t->range, s, far);
+    if (percent >= 0)
+        add(&o, "<div class=\"bar\"><i style=\"width:%d%%\"></i></div>", percent);
+    volume(s, sizeof(s), v[CP_CAR_FUEL], v[CP_CAR_UNIT_FUEL], t->thousands);
+    add(&o, "<p class=\"sub\">%s: %s %s</p></section>\n", t->fuel, s,
+        v[CP_CAR_UNIT_FUEL] == 2 || v[CP_CAR_UNIT_FUEL] == 3 ? "gal" : "l");
     add(&o, "<section class=\"card\"><p class=\"row\"><span>%s</span><b%s>%s</b></p>",
         top ? t->trunk_top : t->trunk, lid == CP_CAR_OPEN ? " class=\"open\"" : "",
         lid == CP_CAR_OPEN ? t->open : lid == CP_CAR_CLOSED ? t->closed : "\xe2\x80\x93");
-    number(s, sizeof(s), v[CP_CAR_MILEAGE], t->thousands);
-    add(&o, "<p class=\"row\"><span>%s</span><b>%s km</b></p>", t->mileage, s);
+    number(s, sizeof(s), distance(v[CP_CAR_MILEAGE], miles), t->thousands);
+    add(&o, "<p class=\"row\"><span>%s</span><b>%s %s</b></p>", t->mileage, s, far);
     if (located) {
         degrees(la, sizeof(la), lat);
         degrees(lo, sizeof(lo), lon);

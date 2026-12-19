@@ -95,9 +95,11 @@ browser. They contain the CarPlay Wi-Fi password and the phone's identifiers.
 
 `http://192.168.50.1/` shows the car's last known values in the CIC's language: range, mileage, location, fuel, and
 whether the trunk or the convertible top is open. It is one small page without scripts, so a phone shortcut can fetch
-it while CarPlay runs and keep it. Range, mileage and location come from BMW's own data models; fuel, trunk and top are
-only read in HmiMain 9283417A (E9x). A value the car has not told, or whose meaning is not known yet (trunk, and the top
-in any position but fully open), is shown as a dash.
+it while CarPlay runs and keep it. Range, mileage and location come from BMW's own data models; fuel, trunk and top
+are only read in HmiMain 9283417A (E9x). Units are the ones set in the car. The car does not tell the size of its
+tank: the bar shows the fuel against the most that has been in the tank (`/mnt/hbdebug/cpl/tank.txt`), and appears
+after the first refuelling. A value the car has not told, or whose meaning is not known yet (trunk, and the top in any
+position but fully open), is shown as a dash.
 
 ## Button remapping (`CPLSET/buttons.txt`)
 

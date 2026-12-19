@@ -3346,6 +3346,7 @@ static CarSignal g_car_s[3] = {
 static unsigned long g_car_vptr[2] = {0, 0};
 static int g_car_ok = 0, g_car_top = -1;
 static long g_car_read = 0;
+static int g_car_x[2] = {-1, -1}, g_car_x_logged = 0;      /* two bytes beside the fuel level, meaning not known */
 static void car_take(int k, int raw) {
     if (raw == g_car_s[k].raw) return;
     g_car_s[k].raw = raw; clog_val(g_car_s[k].name, raw);
@@ -3374,12 +3375,18 @@ static void car_tick(long now) {
         char* q = p[s.cluster]; char* sig = q ? q + s.at : 0;
         if (!sig || *(unsigned long*)sig != s.vptr || *(char**)(sig + 20) != q) { s.told = 0; continue; }
         if (!s.cluster && s.told != sig) { s.told = sig; ((int (*)(void*))kCarCode1123L[3].at)(sig); }
-        if (((int (*)(void*))kCarCode1123L[2].at)(sig))
-            car_take(k, s.bytes == 1 ? (int)*(unsigned char*)(sig + s.value_at) : *(int*)(sig + s.value_at));
+        if (!((int (*)(void*))kCarCode1123L[2].at)(sig)) continue;
+        for (int i = 0; !k && i < 2; ++i) {                  /* only logged: perhaps the tank's size, or percent */
+            int x = *(unsigned char*)(sig + 133 + i);
+            if (x == g_car_x[i] || g_car_x_logged >= 100) continue;
+            g_car_x[i] = x; ++g_car_x_logged; clog_val(i ? "car: fuel, unknown second" : "car: fuel, unknown first", x);
+        }
+        car_take(k, s.bytes == 1 ? (int)*(unsigned char*)(sig + s.value_at) : *(int*)(sig + s.value_at));
     }
 }
 static void car_install(void* self) {
     g_car_ok = 0; g_car_read = 0; g_car_top = -1;
+    g_car_x[0] = g_car_x[1] = -1; g_car_x_logged = 0;
     for (int k = 0; k < 3; ++k) { g_car_s[k].raw = -1; g_car_s[k].told = 0; }
     if (g_cp_car) g_cp_car(CP_CAR_LANG, g_lang);            /* it may have come before libcicplay was bound */
     if (!self || !g_cp_car || !g_iba_profile || !str_eq(g_iba_profile->name, "9283417A (E9x)")) {

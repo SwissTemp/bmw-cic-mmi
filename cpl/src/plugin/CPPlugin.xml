@@ -33,6 +33,7 @@
       <raDataRequestModel id="431" modelType="mmi.language" />
       <raDataRequestModel id="432" modelType="vehicle.mileage_in_km" />
       <raDataRequestModel id="433" modelType="vehicle.tankrange" />
+      <raDataRequestModel id="434" modelType="mmi.units" />
     </models>
     <hmiStates>
       <hmiState id="20" text="Apple CarPlay">
