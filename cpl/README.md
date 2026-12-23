@@ -41,7 +41,7 @@ without the DSP decoder blobs (the TI tools are then not needed).
 | ----------------------------------------- | ---------- | --------- | ------ |
 | `CIC_L6_Release B1108-520-0835C` Build 5  | 2008/08/25 | 2021600   | ❌     |
 | `CIC_L6_Release B0903-500-0846A` Build 43 | 2008/11/10 | 2021600   | ❌     |
-| `CIC_L6_Release B0909-500-0920E` Build 84 | 2009/05/27 | 2026684   | 🟡     |
+| `CIC_L6_Release B0909-500-0920E` Build 84 | 2009/05/27 | 2026684   | ✅     |
 | `CIC_L6_Release B1003-500-0947B` Build 51 | 2009/11/13 | 2026684   | 🟡     |
 | `CIC_L6_1009 B1009-500-1019C` Build 91    | 2010/05/06 | 2356132   | ✅     |
 | `CIC_L6_1009 B1009-500-1023AJ` Build 100  | 2010/06/09 | 2356132   | 🟡     |
@@ -53,9 +53,9 @@ without the DSP decoder blobs (the TI tools are then not needed).
 | `CIC_L6_1107 B1107-501-1121A` Build 11    | 2011/05/20 | 2363004   | ✅     |
 | `CIC_L6_1107 B1107-501-1123B` Build 14    | 2011/06/06 | 2363004   | ✅     |
 | `CIC_L6_1107 B1107-501-1123C` Build 15    | 2011/07/12 | 2363004   | 🟡     |
-| `CIC_L6_1107 B1107-501-1123I` Build 23    | 2011/08/31 | 2363004   | 🟡     |
+| `CIC_L6_1107 B1107-501-1123I` Build 23    | 2011/08/31 | 2363004   | ✅     |
 | `CIC_L6_1107 B1107-501-1123L` Build 32    | 2011/10/21 | 2363004   | 🟡     |
-| `CIC_L6_1107 B1107-501-1123O` Build 38    | 2011/11/25 | 2363004   | 🟡     |
+| `CIC_L6_1107 B1107-501-1123O` Build 38    | 2011/11/25 | 2363004   | ✅     |
 | `CIC_L6_1107 B1107-501-1123Q` Build 41    | 2012/01/12 | 2363004   | 🟡     |
 | `CIC_L6_1107 B1107-501-1123S` Build 46    | 2012/04/05 | 2363004   | ✅     |
 | `CIC_L6_1203 B1203-490-1135A` Build 68    | 2011/08/31 | 2363004   | 🟡     |
@@ -178,15 +178,15 @@ Off, none of this runs and nothing of HmiMain is hooked.
 ## Languages
 
 The CarPlay page follows the language set on the CIC: the button labels, the settings page with its title and the
-status line are shown in English, German, French, Italian, Spanish, Dutch, Portuguese or Polish (any other language:
-English).
+status line are shown in English, German, French, Italian, Spanish, Dutch, Portuguese, Polish, Russian,
+Simplified Chinese (mmi.language 11; any other language, including Traditional Chinese: English).
 CPPlugin.so looks once a second, and when the page opens, at which language HmiMain shows its own menus in, so a
 language that is known late or changed shows up while the page is open. It finds this through HmiMain's exported symbols
 (`TextDatabaseSubsystem::m_pInstance` and the vtables of the objects behind it), not by address, and checks the objects'
 classes before reading; the layout behind them was checked on B1107-501-1123S only. If it is not found,
 CPPlugin.so uses the RHMI data model `mmi.language`, read like `vehicle.location` and asked for when the page opens, on
-Connect and on Settings and its rows until the CIC has sent it once. Texts go to the CIC as UTF-16, so accents and
-Polish letters come out right (should HmiMain lack the functions for that, as Latin-1, with the Polish letters written without their accents).
+Connect and on Settings and its rows until the CIC has sent it once. Texts go to the CIC as UTF-16, so accents,
+Polish letters and Chinese characters come out right (should HmiMain lack the functions for that, as Latin-1, with the Polish letters written without their accents).
 
 The English texts are in `src/cic/cpl_messages.h`, their translations in `src/cic/cpl_i18n.h`. CPPlugin.so (NOR flash)
 holds only the button labels and the idle status "Waiting"; every other text is translated by libcicplay.so, so a status
